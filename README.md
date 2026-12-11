@@ -3,11 +3,13 @@
 ![Maven Central](https://img.shields.io/maven-central/v/org.apache.geronimo.mail/geronimo-mail_2.1_mail)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Build Status](https://github.com/apache/geronimo-mail/actions/workflows/ci.yml/badge.svg)](https://github.com/apache/geronimo-mail/actions/workflows/ci.yml)
-[![Jakarta Mail TCK](https://github.com/apache/geronimo-mail/actions/workflows/tck.yml/badge.svg)](https://github.com/apache/geronimo-mail/actions/workflows/tck.yml)
+[![Jakarta TCKs](https://github.com/apache/geronimo-mail/actions/workflows/tck.yml/badge.svg)](https://github.com/apache/geronimo-mail/actions/workflows/tck.yml)
 
 Apache Geronimo Mail - Apache's implementation of the
-[Jakarta Mail 2.1](https://jakarta.ee/specifications/mail/2.1/) specification
-(Jakarta EE 10). It passes the Jakarta Mail 2.1 TCK. The artifacts run on
+[Jakarta Mail 2.1](https://jakarta.ee/specifications/mail/2.1/) and
+[Jakarta Activation 2.1](https://jakarta.ee/specifications/activation/2.1/)
+specifications (Jakarta EE 10 and 11). It passes the Jakarta Mail 2.1 and the
+Jakarta Activation 2.1 TCKs. The artifacts run on
 Java 11+ (building requires JDK 21, see below).
 
 Building
@@ -32,6 +34,9 @@ source tree:
 Modules
 ========
 
+ * `geronimo-activation_2.1_spec` - the Jakarta Activation 2.1 API together
+   with its built-in mailcap and mime.types registries; a single, self-contained
+   jar (`org.apache.geronimo.specs:geronimo-activation_2.1_spec`)
  * `geronimo-mail_2.1_spec` - the Jakarta Mail 2.1 API classes
    (`org.apache.geronimo.specs:geronimo-mail_2.1_spec`)
  * `geronimo-mail_2.1_impl/geronimo-mail_2.1_provider` - the SMTP/IMAP/POP3/NNTP
@@ -41,6 +46,8 @@ Modules
    (`org.apache.geronimo.mail:geronimo-mail_2.1_mail`)
  * `geronimo-mail_2.1_tck` - runs the Jakarta Mail TCK (see below); inactive
    in normal builds
+ * `geronimo-activation_2.1_tck` - runs the Jakarta Activation TCK (see below);
+   inactive in normal builds
 
 Jakarta Mail TCK
 ========
@@ -57,6 +64,21 @@ Actions workflow (`tck.yml`) runs the same thing. Known issue: Apache James
 3.9 has a response write race that can make exactly one fetch test per run
 fail with `Unknown server response: )` - re-run in that case. Details and
 manual/debugging instructions: `geronimo-mail_2.1_impl/tck.adoc`.
+
+Jakarta Activation TCK
+========
+
+`geronimo-activation_2.1_spec` passes the Jakarta Activation 2.1 TCK (api
+91/91 including the signature test, pluggability 2/2). It needs no server:
+
+    mvn clean install
+    mvn verify -Ptck -pl geronimo-activation_2.1_tck -Dtck.java.home=/path/to/jdk-11
+
+The harness itself runs on the JDK running Maven (21). `tck.java.home` selects
+the JDK of the forked test JVMs and should be a Java 11 or 17: the TCK's
+signature file was recorded on Java 11, and from Java 18 on
+`Object.finalize()` is annotated `forRemoval=true`, which the signature test
+reports as an API difference. The nightly `tck.yml` workflow runs it too.
 
 Releasing
 ========

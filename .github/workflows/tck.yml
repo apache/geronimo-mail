@@ -13,7 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-name: Jakarta Mail TCK
+name: Jakarta Mail and Activation TCKs
 
 on:
   schedule:
@@ -81,5 +81,58 @@ jobs:
         with:
           name: jtreport
           path: geronimo-mail_2.1_tck/target/mail-tck/JTreport/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  activation-tck:
+    # do not run the scheduled job on forks
+    if: github.repository == 'apache/geronimo-mail'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDKs
+        uses: actions/setup-java@v4
+        with:
+          # 21 (listed last, so it is the default) runs Maven and the JavaTest
+          # harness; 11 runs the forked test JVMs. The signature file was
+          # recorded on Java 11, and from Java 18 on Object.finalize() is
+          # annotated forRemoval=true, which the signature test reports as an
+          # API difference.
+          java-version: |
+            11
+            21
+          distribution: 'temurin'
+
+      - name: Cache Maven packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2
+          key: ${{ runner.os }}-tck-m2-${{ hashFiles('**/pom.xml') }}
+          restore-keys: ${{ runner.os }}-tck-m2
+
+      - name: Cache TCK distribution
+        uses: actions/cache@v4
+        with:
+          path: geronimo-activation_2.1_tck/target/jakarta-activation-tck-2.1.0.zip
+          # the zip is immutable; key on its expected checksum (see the tck pom)
+          key: jakarta-activation-tck-6c4aad27e45761dd9f3e0f8506f37edea41f42401465db750689145718b27a0b
+
+      - name: Build
+        run: mvn -B install -DskipTests -pl geronimo-activation_2.1_spec -am
+
+      - name: Run the Jakarta Activation TCK
+        run: mvn -B verify -Ptck -pl geronimo-activation_2.1_tck -Dtck.java.home="$JAVA_HOME_11_X64"
+
+      - name: Upload TCK reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: activation-jtreport
+          path: |
+            geronimo-activation_2.1_tck/target/activation-tck/JTreport/
+            geronimo-activation_2.1_tck/target/activation-tck/JTreport-Pluggability/
           if-no-files-found: ignore
           retention-days: 14
