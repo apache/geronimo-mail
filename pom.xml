@@ -76,6 +76,11 @@
         </mailingList>
     </mailingLists>
 
+    <properties>
+        <!-- Reproducible builds; maven-release-plugin sets it to the release time -->
+        <project.build.outputTimestamp>2026-12-11T19:15:22Z</project.build.outputTimestamp>
+    </properties>
+
     <build>
         <pluginManagement>
             <plugins>
@@ -87,6 +92,33 @@
             </plugins>
         </pluginManagement>
     </build>
+
+    <profiles>
+        <profile>
+            <id>apache-release</id>
+            <build>
+                <plugins>
+                    <!-- build the source release with fixed file modes, see
+                         src/assembly/source-release.xml -->
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-assembly-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>source-release-assembly</id>
+                                <configuration>
+                                    <descriptorRefs combine.self="override" />
+                                    <descriptors>
+                                        <descriptor>src/assembly/source-release.xml</descriptor>
+                                    </descriptors>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 
     <modules>
         <module>geronimo-activation_2.1_spec</module>
