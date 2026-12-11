@@ -164,45 +164,4 @@
             </plugin>
         </plugins>
     </build>
-    <profiles>
-        <profile>
-            <id>rat</id>
-            <build>
-                <plugins>
-                    <plugin>
-                        <!-- Override of default rat checks.  To use, type "mvn -Prat verify". -->
-                        <groupId>org.apache.rat</groupId>
-                        <artifactId>apache-rat-plugin</artifactId>
-                        <version>0.18</version>
-                        <executions>
-                            <execution>
-                                <phase>verify</phase>
-                                <goals>
-                                    <goal>check</goal>
-                                </goals>
-                            </execution>
-                        </executions>
-                        <configuration>
-                            <reportFile>${project.build.directory}/${project.build.finalName}.rat</reportFile>
-                            <excludeSubProjects>false</excludeSubProjects>
-                            <inputExcludes>
-                                <inputExclude>**/target/**/*</inputExclude>
-                                <inputExclude>**/appended-resources/**/*</inputExclude>
-                                <inputExclude>**/velocity.log</inputExclude>
-                                <!-- manifest files don't support comments so don't contain the ASL2.0 header -->
-                                <inputExclude>**/*.MF</inputExclude>
-                                <!-- This is a test file that needs to be in exactly the format it is. -->
-                                <inputExclude>**/wmtom.bin</inputExclude>
-                                <!--RAT doesn't seem to recognize MIT style licenses-->
-                                <inputExclude>manual/src/styles/print.css</inputExclude>
-                                <inputExclude>**/dependency-reduced-pom.xml</inputExclude>
-                                <inputExclude>src/main/resources/META-INF/services/*</inputExclude>
-                                <inputExclude>src/test/resources/test.dat</inputExclude>
-                            </inputExcludes>
-                        </configuration>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-    </profiles>
 </project>

@@ -107,34 +107,6 @@
         </pluginManagement>
 
         <plugins>
-            <plugin>
-                <groupId>org.apache.rat</groupId>
-                <artifactId>apache-rat-plugin</artifactId>
-                <configuration>
-                    <inputExcludes>
-                        <inputExclude>**/*/MANIFEST.MF</inputExclude>
-                        <inputExclude>.git</inputExclude>
-                        <inputExclude>.gitignore</inputExclude>
-                        <inputExclude>.idea</inputExclude>
-                        <inputExclude>*.iws</inputExclude>
-                        <inputExclude>*.iml</inputExclude>
-                        <inputExclude>*.ipr</inputExclude>
-                        <inputExclude>**/src/test/resources/**/*.bodystructure</inputExclude>
-                        <inputExclude>**/src/test/resources/**/*.msg</inputExclude>
-                        <inputExclude>**/resources/OSGI-INF/providers/**/*</inputExclude>
-                        <inputExclude>**/dependency-reduced-pom.xml</inputExclude>
-                        <inputExclude>tck.adoc</inputExclude>
-                    </inputExcludes>
-                </configuration>
-                <executions>
-                    <execution>
-                        <phase>verify</phase>
-                        <goals>
-                            <goal>check</goal>
-                        </goals>
-                    </execution>
-                </executions>
-            </plugin>
 
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
