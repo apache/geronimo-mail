@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements.  See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership.  The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License.  You may obtain a copy of the License at
+
+     http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied.  See the License for the
+    specific language governing permissions and limitations
+    under the License.
+-->
+
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.apache.geronimo</groupId>
+        <artifactId>geronimo-mail_2.1_parent</artifactId>
+        <version>1.2.0-SNAPSHOT</version>
+    </parent>
+
+    <groupId>org.apache.geronimo.mail</groupId>
+    <artifactId>geronimo-activation_2.1_tck</artifactId>
+    <packaging>pom</packaging>
+    <name>Apache Geronimo Jakarta Activation 2.1 :: TCK</name>
+    <description>
+        Runs the Jakarta Activation 2.1 TCK against geronimo-activation_2.1_spec.
+        Activate with -Ptck (downloads the TCK from download.eclipse.org and runs
+        both of its suites, api and pluggability, with the JavaTest harness).
+        Without the profile this module is a no-op. Nothing from the TCK
+        distribution is ever committed to the repository.
+    </description>
+
+    <properties>
+        <activation-tck.version>2.1.0</activation-tck.version>
+        <activation-tck.url>https://download.eclipse.org/jakartaee/activation/2.1/jakarta-activation-tck-${activation-tck.version}.zip</activation-tck.url>
+        <activation-tck.sha256>6c4aad27e45761dd9f3e0f8506f37edea41f42401465db750689145718b27a0b</activation-tck.sha256>
+        <tck.home>${project.build.directory}/activation-tck</tck.home>
+        <tck.jar>${project.build.directory}/jarpath/geronimo-activation_2.1_spec.jar</tck.jar>
+        <!-- JDK the forked test JVMs run on. The signature file was recorded on
+             Java 11, and from Java 18 on Object.finalize() carries
+             @Deprecated(forRemoval=true), which the signature test reports as an
+             API difference. Point this at a JDK 11 or 17 for a clean run, e.g.
+             -Dtck.java.home=/path/to/jdk-11. The harness itself runs on the JDK
+             running Maven (21). -->
+        <tck.java.home>${java.home}</tck.java.home>
+        <!-- known failures are excluded via src/tck/geronimo.jtx, so any new
+             failure is a regression and fails the build; set to true to switch
+             to report-only mode -->
+        <tck.failIgnore>false</tck.failIgnore>
+        <!-- this module is a test rig, never publish it -->
+        <maven.deploy.skip>true</maven.deploy.skip>
+    </properties>
+
+    <dependencies>
+        <!-- the artifact under test; also enforces reactor build order -->
+        <dependency>
+            <groupId>org.apache.geronimo.specs</groupId>
+            <artifactId>geronimo-activation_2.1_spec</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+
+    <profiles>
+        <profile>
+            <id>tck</id>
+            <build>
+                <plugins>
+                    <!-- the TCK runs against this single jar: it is both the API
+                         (on the module path) and the implementation -->
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-dependency-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>copy-jarpath</id>
+                                <phase>generate-test-resources</phase>
+                                <goals>
+                                    <goal>copy</goal>
+                                </goals>
+                                <configuration>
+                                    <artifactItems>
+                                        <artifactItem>
+                                            <groupId>org.apache.geronimo.specs</groupId>
+                                            <artifactId>geronimo-activation_2.1_spec</artifactId>
+                                            <version>${project.version}</version>
+                                            <destFileName>geronimo-activation_2.1_spec.jar</destFileName>
+                                        </artifactItem>
+                                    </artifactItems>
+                                    <outputDirectory>${project.build.directory}/jarpath</outputDirectory>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-antrun-plugin</artifactId>
+                        <version>3.2.0</version>
+                        <executions>
+                            <!-- download, verify and unpack the TCK; point it at this build -->
+                            <execution>
+                                <id>prepare-tck</id>
+                                <phase>process-test-resources</phase>
+                                <goals>
+                                    <goal>run</goal>
+                                </goals>
+                                <configuration>
+                                    <target>
+                                        <get src="${activation-tck.url}" dest="${project.build.directory}/jakarta-activation-tck-${activation-tck.version}.zip" skipexisting="true" />
+                                        <checksum file="${project.build.directory}/jakarta-activation-tck-${activation-tck.version}.zip" algorithm="SHA-256" property="${activation-tck.sha256}" verifyProperty="tck.checksum.ok" />
+                                        <fail message="jakarta-activation-tck-${activation-tck.version}.zip checksum mismatch">
+                                            <condition>
+                                                <isfalse value="${tck.checksum.ok}" />
+                                            </condition>
+                                        </fail>
+                                        <delete dir="${tck.home}" />
+                                        <unzip src="${project.build.directory}/jakarta-activation-tck-${activation-tck.version}.zip" dest="${project.build.directory}" />
+                                        <!-- both suites have their own environment file -->
+                                        <replaceregexp match="^TS_HOME=.*" replace="TS_HOME=${tck.home}" byline="true">
+                                            <fileset dir="${tck.home}/lib" includes="ts.jte,ts.pluggability.jte" />
+                                        </replaceregexp>
+                                        <replaceregexp match="^JAVA_HOME=.*" replace="JAVA_HOME=${tck.java.home}" byline="true">
+                                            <fileset dir="${tck.home}/lib" includes="ts.jte,ts.pluggability.jte" />
+                                        </replaceregexp>
+                                        <replaceregexp match="^JARPATH=.*" replace="JARPATH=${project.build.directory}/jarpath" byline="true">
+                                            <fileset dir="${tck.home}/lib" includes="ts.jte,ts.pluggability.jte" />
+                                        </replaceregexp>
+                                        <replaceregexp match="^API_JAR=.*" replace="API_JAR=${tck.jar}" byline="true">
+                                            <fileset dir="${tck.home}/lib" includes="ts.jte,ts.pluggability.jte" />
+                                        </replaceregexp>
+                                        <!-- API and implementation are the same jar, already on the module path -->
+                                        <replaceregexp file="${tck.home}/lib/ts.jte" match="^CI_JAR=.*" replace="CI_JAR=" byline="true" />
+                                        <!-- append the project-owned exclude list (src/tck/geronimo.jtx)
+                                             to the TCK's shipped excludes -->
+                                        <concat destfile="${tck.home}/lib/ts.jtx" append="true">
+                                            <fileset file="${project.basedir}/src/tck/geronimo.jtx" />
+                                        </concat>
+                                        <!-- the JavaTest harness installs a SecurityManager, which JDK 17+
+                                             only permits with this flag (and JDK 24+ not at all - run the
+                                             tck profile with a JDK 21) -->
+                                        <replace file="${tck.home}/build.xml" token="&lt;sysproperty key=&quot;testDebug&quot;" value="&lt;jvmarg value=&quot;-Djava.security.manager=allow&quot;/&gt;&lt;sysproperty key=&quot;testDebug&quot;" />
+                                    </target>
+                                </configuration>
+                            </execution>
+                            <!-- run both suites; each needs its own JavaTest work directory -->
+                            <execution>
+                                <id>run-tck</id>
+                                <phase>integration-test</phase>
+                                <goals>
+                                    <goal>run</goal>
+                                </goals>
+                                <configuration>
+                                    <target>
+                                        <!-- the TCK distribution ships pre-compiled test classes,
+                                             so its 'build' target is not needed -->
+                                        <ant antfile="${tck.home}/build.xml" target="run" useNativeBasedir="true" inheritall="false">
+                                            <property name="failOnError" value="false" />
+                                            <property name="work.dir" value="${tck.home}/JTwork" />
+                                        </ant>
+                                        <ant antfile="${tck.home}/build.xml" target="run.pluggability" useNativeBasedir="true" inheritall="false">
+                                            <property name="failOnError" value="false" />
+                                            <property name="work.dir" value="${tck.home}/JTwork-Pluggability" />
+                                        </ant>
+                                    </target>
+                                </configuration>
+                            </execution>
+                            <!-- gate: parse both JavaTest summaries -->
+                            <execution>
+                                <id>verify-tck</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>run</goal>
+                                </goals>
+                                <configuration>
+                                    <target>
+                                        <macrodef name="check-report">
+                                            <attribute name="suite" />
+                                            <attribute name="dir" />
+                                            <sequential>
+                                                <local name="summary.present" />
+                                                <local name="summary" />
+                                                <local name="passed" />
+                                                <local name="failures" />
+                                                <available file="@{dir}/text/summary.txt" property="summary.present" />
+                                                <fail message="Activation TCK (@{suite}) produced no report at @{dir}" unless="summary.present" />
+                                                <loadfile property="summary" srcFile="@{dir}/text/summary.txt" />
+                                                <resourcecount property="passed">
+                                                    <tokens>
+                                                        <concat>
+                                                            <filterchain>
+                                                                <linecontainsregexp>
+                                                                    <regexp pattern="Passed\." />
+                                                                </linecontainsregexp>
+                                                            </filterchain>
+                                                            <file file="@{dir}/text/summary.txt" />
+                                                        </concat>
+                                                    </tokens>
+                                                </resourcecount>
+                                                <condition property="failures">
+                                                    <and>
+                                                        <or>
+                                                            <matches string="${summary}" pattern="Failed\." />
+                                                            <matches string="${summary}" pattern="Error\." />
+                                                        </or>
+                                                        <isfalse value="${tck.failIgnore}" />
+                                                    </and>
+                                                </condition>
+                                                <echo message="Jakarta Activation TCK (@{suite}): ${passed} tests passed; report: @{dir}" />
+                                                <fail message="Jakarta Activation TCK (@{suite}) reported failures/errors, see @{dir}" if="failures" />
+                                                <fail message="Jakarta Activation TCK (@{suite}) passed zero tests - setup is broken">
+                                                    <condition>
+                                                        <equals arg1="${passed}" arg2="0" />
+                                                    </condition>
+                                                </fail>
+                                            </sequential>
+                                        </macrodef>
+                                        <check-report suite="api" dir="${tck.home}/JTreport" />
+                                        <check-report suite="pluggability" dir="${tck.home}/JTreport-Pluggability" />
+                                    </target>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+
+</project>
