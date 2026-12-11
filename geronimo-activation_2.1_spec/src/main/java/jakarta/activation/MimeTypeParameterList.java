@@ -31,7 +31,7 @@ import java.util.Map;
  */
 public class MimeTypeParameterList {
 
-    private final Map params = new HashMap();
+    private final Map<String, String> params = new HashMap<>();
 
     public MimeTypeParameterList() {
     }
@@ -63,7 +63,7 @@ public class MimeTypeParameterList {
     }
 
     public String get(String name) {
-        return (String) params.get(name.toLowerCase());
+        return params.get(name.toLowerCase());
     }
 
     public void set(String name, String value) {
@@ -74,7 +74,7 @@ public class MimeTypeParameterList {
         params.remove(name.toLowerCase());
     }
 
-    public Enumeration getNames() {
+    public Enumeration<String> getNames() {
         return Collections.enumeration(params.keySet());
     }
 

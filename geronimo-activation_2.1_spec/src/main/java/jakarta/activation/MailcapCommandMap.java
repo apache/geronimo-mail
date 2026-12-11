@@ -19,509 +19,338 @@
 
 package jakarta.activation;
 
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
 import java.net.URL;
-import java.security.Security;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Enumeration;
-import java.util.HashMap;
-import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+
+import jakarta.activation.spi.MailcapRegistryProvider;
 
 import org.apache.geronimo.osgi.locator.ProviderLocator;
 
 /**
- * @version $Rev$ $Date$
+ * A {@link CommandMap} backed by mailcap entries. The entries come from
+ * several sources, searched in this order:
+ * <ol>
+ *   <li>entries added with {@link #addMailcap(String)}, or read from the
+ *       file or stream passed to the constructor,</li>
+ *   <li>{@code ${user.home}/.mailcap},</li>
+ *   <li>{@code ${java.home}/conf/mailcap} (or {@code ${java.home}/lib/mailcap}
+ *       if there is no {@code conf} file),</li>
+ *   <li>every {@code META-INF/mailcap} resource on the class path,</li>
+ *   <li>the {@code META-INF/mailcap.default} resource.</li>
+ * </ol>
+ * For a given MIME type and verb the first source that has a regular entry
+ * wins; entries marked {@code x-java-fallback-entry=true} are only used when
+ * no source has a regular one. Each source is parsed into a
+ * {@link MailcapRegistry} created by the installed
+ * {@link MailcapRegistryProvider}, or by the built-in one.
  */
 public class MailcapCommandMap extends CommandMap {
-    private final Map mimeTypes = new HashMap();
-    private final Map preferredCommands = new HashMap();
-    private final Map allCommands = new HashMap();
-    // the unparsed commands from the mailcap file.
-    private final Map nativeCommands = new HashMap();
-    // commands identified as fallbacks...these are used last, and also used as wildcards.
-    private final Map fallbackCommands = new HashMap();
-    private URL url;
 
+    private static final String DEFAULT_PROVIDER = "org.apache.geronimo.specs.activation.registry.DefaultMailcapRegistryProvider";
+
+    private final MailcapRegistryProvider provider;
+    // the programmatic source, created on first use; searched first
+    private MailcapRegistry programmatic;
+    // the other sources, highest priority first
+    private final List<MailcapRegistry> sources = new ArrayList<>();
+
+    /**
+     * Creates a command map reading the standard mailcap sources.
+     */
     public MailcapCommandMap() {
-        ClassLoader contextLoader = Thread.currentThread().getContextClassLoader();
-        // process /META-INF/mailcap.default
-        try {
-            InputStream is = MailcapCommandMap.class.getResourceAsStream("/META-INF/mailcap.default");
-            if (is != null) {
-                try {
-                    parseMailcap(is);
-                } finally {
-                    is.close();
-                }
-            }
-        } catch (IOException e) {
-            // ignore
+        provider = FactoryFinder.find(MailcapRegistryProvider.class, DEFAULT_PROVIDER);
+
+        final String userHome = property("user.home");
+        if (userHome != null) {
+            addFile(new File(userHome, ".mailcap"));
         }
 
-        // process /META-INF/mailcap resources
-        try {
-            Enumeration e = contextLoader.getResources("META-INF/mailcap");
-            while (e.hasMoreElements()) {
-                url = ((URL) e.nextElement());
-                try {
-                    InputStream is = url.openStream();
-                    try {
-                        parseMailcap(is);
-                    } finally {
-                        is.close();
-                    }
-                } catch (IOException e1) {
-                    continue;
-                }
-            }
-        } catch (SecurityException e) {
-            // ignore
-        } catch (IOException e) {
-            // ignore
+        final String javaHome = property("java.home");
+        if (javaHome != null) {
+            final File conf = new File(javaHome, "conf" + File.separator + "mailcap");
+            addFile(conf.exists() ? conf : new File(javaHome, "lib" + File.separator + "mailcap"));
         }
 
-
-        // process ${java.home}/conf/mailcap if it exists otherwise process ${java.home}/lib/mailcap
-        final File confDir = new File(System.getProperty("java.home"), "conf/mailcap");
-
-        if(confDir.exists()) {
+        ClassLoader loader = contextClassLoader();
+        if (loader == null) {
+            loader = MailcapCommandMap.class.getClassLoader();
+        }
+        if (loader != null) {
             try {
-                InputStream is = new FileInputStream(confDir);
-                try {
-                    parseMailcap(is);
-                } finally {
-                    is.close();
+                final Enumeration<URL> resources = loader.getResources("META-INF/mailcap");
+                while (resources.hasMoreElements()) {
+                    addUrl(resources.nextElement());
                 }
-            } catch (SecurityException e) {
-                // ignore
-            } catch (IOException e) {
-                // ignore
-            }
-        } else {
-            // process ${java.home}/lib/mailcap
-            try {
-                File file = new File(System.getProperty("java.home"), "lib/mailcap");
-                InputStream is = new FileInputStream(file);
-                try {
-                    parseMailcap(is);
-                } finally {
-                    is.close();
-                }
-            } catch (SecurityException e) {
-                // ignore
-            } catch (IOException e) {
-                // ignore
+            } catch (final IOException | SecurityException e) {
+                // no class path resources then
             }
         }
 
-        // process ${user.home}/.mailcap
-        try {
-            File file = new File(System.getProperty("user.home"), ".mailcap");
-            InputStream is = new FileInputStream(file);
-            try {
-                parseMailcap(is);
-            } finally {
-                is.close();
-            }
-        } catch (SecurityException e) {
-            // ignore
-        } catch (IOException e) {
-            // ignore
+        final URL defaults = MailcapCommandMap.class.getResource("/META-INF/mailcap.default");
+        if (defaults != null) {
+            addUrl(defaults);
         }
     }
 
+    /**
+     * Creates a command map whose first source is the given mailcap file,
+     * followed by the standard sources.
+     *
+     * @param fileName the path of a mailcap file
+     * @throws IOException if the file cannot be read
+     */
     public MailcapCommandMap(String fileName) throws IOException {
         this();
-        FileReader reader = new FileReader(fileName);
-        try {
-            parseMailcap(reader);
-        } finally {
-            reader.close();
-        }
+        programmatic = provider.getByFileName(fileName);
     }
 
+    /**
+     * Creates a command map whose first source is read from the given
+     * stream, followed by the standard sources. Read errors are ignored.
+     *
+     * @param is mailcap content; it is not closed
+     */
     public MailcapCommandMap(InputStream is) {
         this();
-        parseMailcap(is);
-    }
-
-    private void parseMailcap(InputStream is) {
         try {
-            parseMailcap(new InputStreamReader(is));
-        } catch (IOException e) {
-            // spec API means all we can do is swallow this
+            programmatic = provider.getByInputStream(is);
+        } catch (final IOException e) {
+            // the signature leaves no way to report this
         }
     }
 
-    void parseMailcap(Reader reader) throws IOException {
-        BufferedReader br = new BufferedReader(reader);
-        String line;
-        while ((line = br.readLine()) != null) {
-            addMailcap(line);
+    private void addFile(final File file) {
+        try {
+            if (file.isFile()) {
+                add(provider.getByFileName(file.getPath()));
+            }
+        } catch (final IOException | SecurityException e) {
+            // an unreadable source is skipped
         }
     }
 
+    private void addUrl(final URL url) {
+        try (InputStream in = url.openStream()) {
+            add(provider.getByInputStream(in));
+        } catch (final IOException | SecurityException e) {
+            // an unreadable source is skipped
+        }
+    }
+
+    private void add(final MailcapRegistry registry) {
+        if (registry != null) {
+            sources.add(registry);
+        }
+    }
+
+    // all sources, highest priority first
+    private List<MailcapRegistry> registries() {
+        if (programmatic == null) {
+            return sources;
+        }
+        final List<MailcapRegistry> all = new ArrayList<>(sources.size() + 1);
+        all.add(programmatic);
+        all.addAll(sources);
+        return all;
+    }
+
+    /**
+     * Adds entries to the programmatic source, which is searched before
+     * all others.
+     *
+     * @param mail_cap one or more lines in mailcap format
+     */
     public synchronized void addMailcap(String mail_cap) {
-        int index = 0;
-        // skip leading whitespace
-        index = skipSpace(mail_cap, index);
-        if (index == mail_cap.length() || mail_cap.charAt(index) == '#') {
-            return;
-        }
-
-        // get primary type
-        int start = index;
-        index = getToken(mail_cap, index);
-        if (start == index) {
-            return;
-        }
-        String mimeType = mail_cap.substring(start, index);
-
-        // skip any spaces after the primary type
-        index = skipSpace(mail_cap, index);
-        if (index == mail_cap.length() || mail_cap.charAt(index) == '#') {
-            return;
-        }
-
-        // get sub-type
-        if (mail_cap.charAt(index) == '/') {
-            index = skipSpace(mail_cap, ++index);
-            start = index;
-            index = getToken(mail_cap, index);
-            mimeType = mimeType + '/' + mail_cap.substring(start, index);
-        } else {
-
-            mimeType = mimeType + "/*";
-        }
-
-        // we record all mappings using the lowercase version.
-        mimeType = mimeType.toLowerCase();
-
-        // skip spaces after mime type
-        index = skipSpace(mail_cap, index);
-
-        // expect a ';' to terminate field 1
-        if (index == mail_cap.length() || mail_cap.charAt(index) != ';') {
-            return;
-        }
-        // ok, we've parsed the mime text field, now parse the view field.  If there's something
-        // there, then we add this to the native text.
-        index = skipSpace(mail_cap, index + 1);
-        // if the next encountered text is not a ";", then we have a view.  This gets added to the
-        // native list.
-        if (index == mail_cap.length() || mail_cap.charAt(index) != ';') {
-            ArrayList nativeCommandList = (ArrayList)nativeCommands.get(mimeType);
-
-            // if this is the first for this mimetype, create a holder
-            if (nativeCommandList == null) {
-                nativeCommandList = new ArrayList();
-                nativeCommands.put(mimeType, nativeCommandList);
-            }
-
-            // now add this as an entry in the list.
-            nativeCommandList.add(mail_cap);
-            // now skip forward to the next field marker, if any
-            index = getMText(mail_cap, index);
-        }
-
-        // we don't know which list this will be added to until we finish parsing, as there
-        // can be an x-java-fallback-entry parameter that moves this to the fallback list.
-        List commandList = new ArrayList();
-        // but by default, this is not a fallback.
-        boolean fallback = false;
-
-        int fieldNumber = 0;
-
-        // parse fields
-        while (index < mail_cap.length() && mail_cap.charAt(index) == ';') {
-            index = skipSpace(mail_cap, index + 1);
-            start = index;
-            index = getToken(mail_cap, index);
-            String fieldName = mail_cap.substring(start, index).toLowerCase();
-            index = skipSpace(mail_cap, index);
-            if (index < mail_cap.length() && mail_cap.charAt(index) == '=') {
-                index = skipSpace(mail_cap, index + 1);
-                start = index;
-                index = getMText(mail_cap, index);
-                String value = mail_cap.substring(start, index);
-                index = skipSpace(mail_cap, index);
-                if (fieldName.startsWith("x-java-") && fieldName.length() > 7) {
-                    String command = fieldName.substring(7);
-                    value = value.trim();
-                    if (command.equals("fallback-entry")) {
-                        if (value.equals("true")) {
-                            fallback = true;
-                        }
-                    }
-                    else {
-                        // create a CommandInfo item and add it the accumulator
-                        CommandInfo info = new CommandInfo(command, value);
-                        commandList.add(info);
-                    }
-                }
+        if (programmatic == null) {
+            programmatic = provider.getInMemory();
+            if (programmatic == null) {
+                throw new IllegalStateException(provider.getClass().getName() + " returned no in-memory MailcapRegistry");
             }
         }
-        addCommands(mimeType, commandList, fallback);
+        programmatic.appendToMailcap(mail_cap);
     }
 
-    /**
-     * Add a parsed list of commands to the appropriate command list.
-     *
-     * @param mimeType The mimeType name this is added under.
-     * @param commands A List containing the command information.
-     * @param fallback The target list identifier.
-     */
-    private void addCommands(String mimeType, List commands, boolean fallback) {
-        // add this to the mimeType set
-        mimeTypes.put(mimeType, mimeType);
-        // the target list changes based on the type of entry.
-        Map target = fallback ? fallbackCommands : preferredCommands;
-
-        // now process
-        for (Iterator i = commands.iterator(); i.hasNext();) {
-            CommandInfo info = (CommandInfo)i.next();
-            addCommand(target, mimeType, info);
-            // if this is not a fallback position, then this to the allcommands list.
-            if (!fallback) {
-                List cmdList = (List) allCommands.get(mimeType);
-                if (cmdList == null) {
-                    cmdList = new ArrayList();
-                    allCommands.put(mimeType, cmdList);
-                }
-                cmdList.add(info);
-            }
-        }
-    }
-
-
-    /**
-     * Add a command to a target command list (preferred or fallback).
-     *
-     * @param commandList
-     *                 The target command list.
-     * @param mimeType The MIME type the command is associated with.
-     * @param command  The command information.
-     */
-    private void addCommand(Map commandList, String mimeType, CommandInfo command) {
-
-        Map commands = (Map) commandList.get(mimeType);
-        if (commands == null) {
-            commands = new HashMap();
-            commandList.put(mimeType, commands);
-        }
-        commands.put(command.getCommandName(), command);
-    }
-
-
-    private int skipSpace(String s, int index) {
-        while (index < s.length() && Character.isWhitespace(s.charAt(index))) {
-            index++;
-        }
-        return index;
-    }
-
-    private int getToken(String s, int index) {
-        while (index < s.length() && s.charAt(index) != '#' && !MimeType.isSpecial(s.charAt(index))) {
-            index++;
-        }
-        return index;
-    }
-
-    private int getMText(String s, int index) {
-        while (index < s.length()) {
-            char c = s.charAt(index);
-            if (c == '#' || c == ';' || Character.isISOControl(c)) {
-                return index;
-            }
-            if (c == '\\') {
-                index++;
-                if (index == s.length()) {
-                    return index;
-                }
-            }
-            index++;
-        }
-        return index;
-    }
-
+    @Override
     public synchronized CommandInfo[] getPreferredCommands(String mimeType) {
-        // get the mimetype as a lowercase version.
-        mimeType = mimeType.toLowerCase();
-
-        Map commands = (Map) preferredCommands.get(mimeType);
-        if (commands == null) {
-            commands = (Map) preferredCommands.get(getWildcardMimeType(mimeType));
-        }
-
-        Map fallbackCommands = getFallbackCommands(mimeType);
-
-        // if we have fall backs, then we need to merge this stuff.
-        if (fallbackCommands != null) {
-            // if there's no command list, we can just use this as the master list.
-            if (commands == null) {
-                commands = fallbackCommands;
-            }
-            else {
-                // merge the two lists.  The ones in the commands list will take precedence.
-                commands = mergeCommandMaps(commands, fallbackCommands);
+        final String type = normalize(mimeType);
+        final Map<String, CommandInfo> commands = new LinkedHashMap<>();
+        for (final boolean fallback : new boolean[] { false, true }) {
+            for (final MailcapRegistry registry : registries()) {
+                final Map<String, List<String>> entries = list(registry, type, fallback);
+                if (entries == null) {
+                    continue;
+                }
+                for (final Map.Entry<String, List<String>> entry : entries.entrySet()) {
+                    if (!commands.containsKey(entry.getKey()) && entry.getValue() != null && !entry.getValue().isEmpty()) {
+                        commands.put(entry.getKey(), new CommandInfo(entry.getKey(), entry.getValue().get(0)));
+                    }
+                }
             }
         }
-
-        // now convert this into an array result.
-        if (commands == null) {
-            return new CommandInfo[0];
-        }
-        return (CommandInfo[]) commands.values().toArray(new CommandInfo[commands.size()]);
+        return commands.values().toArray(new CommandInfo[0]);
     }
 
-    private Map getFallbackCommands(String mimeType) {
-        Map commands = (Map) fallbackCommands.get(mimeType);
-
-        // now we also need to search this as if it was a wildcard.  If we get a wildcard hit,
-        // we have to merge the two lists.
-        Map wildcardCommands = (Map)fallbackCommands.get(getWildcardMimeType(mimeType));
-        // no wildcard version
-        if (wildcardCommands == null) {
-            return commands;
-        }
-        // we need to merge these.
-        return mergeCommandMaps(commands, wildcardCommands);
-    }
-
-
-    private Map mergeCommandMaps(Map main, Map fallback) {
-        // create a cloned copy of the second map.  We're going to use a PutAll operation to
-        // overwrite any duplicates.
-        Map result = new HashMap(fallback);
-        result.putAll(main);
-
-        return result;
-    }
-
+    @Override
     public synchronized CommandInfo[] getAllCommands(String mimeType) {
-        mimeType = mimeType.toLowerCase();
-        List exactCommands = (List) allCommands.get(mimeType);
-        if (exactCommands == null) {
-            exactCommands = Collections.EMPTY_LIST;
-        }
-        List wildCommands = (List) allCommands.get(getWildcardMimeType(mimeType));
-        if (wildCommands == null) {
-            wildCommands = Collections.EMPTY_LIST;
-        }
-
-        Map fallbackCommands = getFallbackCommands(mimeType);
-        if (fallbackCommands == null) {
-            fallbackCommands = Collections.EMPTY_MAP;
-        }
-
-
-        CommandInfo[] result = new CommandInfo[exactCommands.size() + wildCommands.size() + fallbackCommands.size()];
-        int j = 0;
-        for (int i = 0; i < exactCommands.size(); i++) {
-            result[j++] = (CommandInfo) exactCommands.get(i);
-        }
-        for (int i = 0; i < wildCommands.size(); i++) {
-            result[j++] = (CommandInfo) wildCommands.get(i);
-        }
-
-        for (Iterator i = fallbackCommands.keySet().iterator(); i.hasNext();) {
-            result[j++] = (CommandInfo) fallbackCommands.get((String)i.next());
-        }
-        return result;
-    }
-
-    public synchronized CommandInfo getCommand(String mimeType, String cmdName) {
-        mimeType = mimeType.toLowerCase();
-        // strip any parameters from the supplied mimeType
-        int i = mimeType.indexOf(';');
-        if (i != -1) {
-            mimeType = mimeType.substring(0, i).trim();
-        }
-
-        // search for an exact match
-        Map commands = (Map) preferredCommands.get(mimeType);
-        if (commands == null) {
-            // then a wild card match
-            commands = (Map) preferredCommands.get(getWildcardMimeType(mimeType));
-            if (commands == null) {
-                // then fallback searches, both standard and wild card.
-                commands = (Map) fallbackCommands.get(mimeType);
-                if (commands == null) {
-                    commands = (Map) fallbackCommands.get(getWildcardMimeType(mimeType));
+        final String type = normalize(mimeType);
+        final List<CommandInfo> commands = new ArrayList<>();
+        for (final boolean fallback : new boolean[] { false, true }) {
+            for (final MailcapRegistry registry : registries()) {
+                final Map<String, List<String>> entries = list(registry, type, fallback);
+                if (entries == null) {
+                    continue;
                 }
-                if (commands == null) {
-                    return null;
+                for (final Map.Entry<String, List<String>> entry : entries.entrySet()) {
+                    if (entry.getValue() == null) {
+                        continue;
+                    }
+                    for (final String className : entry.getValue()) {
+                        commands.add(new CommandInfo(entry.getKey(), className));
+                    }
                 }
             }
         }
-        return (CommandInfo) commands.get(cmdName.toLowerCase());
+        return commands.toArray(new CommandInfo[0]);
     }
 
-    private String getWildcardMimeType(String mimeType) {
-        int i = mimeType.indexOf('/');
-        if (i == -1) {
-            return mimeType + "/*";
-        } else {
-            return mimeType.substring(0, i + 1) + "*";
-        }
-    }
-
-    public synchronized DataContentHandler createDataContentHandler(String mimeType) {
-
-        CommandInfo info = getCommand(mimeType, "content-handler");
-        if (info == null) {
+    @Override
+    public synchronized CommandInfo getCommand(String mimeType, String cmdName) {
+        if (cmdName == null) {
             return null;
         }
+        final String type = normalize(mimeType);
+        final String verb = cmdName.toLowerCase(Locale.ENGLISH);
+        for (final boolean fallback : new boolean[] { false, true }) {
+            for (final MailcapRegistry registry : registries()) {
+                final String className = first(list(registry, type, fallback), verb);
+                if (className != null) {
+                    return new CommandInfo(verb, className);
+                }
+            }
+        }
+        return null;
+    }
 
-        ClassLoader cl = Thread.currentThread().getContextClassLoader();
-        if (cl == null) {
-            cl = getClass().getClassLoader();
+    @Override
+    public synchronized DataContentHandler createDataContentHandler(String mimeType) {
+        final String type = normalize(mimeType);
+        for (final boolean fallback : new boolean[] { false, true }) {
+            for (final MailcapRegistry registry : registries()) {
+                final Map<String, List<String>> entries = list(registry, type, fallback);
+                final List<String> classNames = entries == null ? null : entries.get("content-handler");
+                if (classNames == null) {
+                    continue;
+                }
+                for (final String className : classNames) {
+                    final DataContentHandler handler = instantiate(className);
+                    if (handler != null) {
+                        return handler;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private DataContentHandler instantiate(final String className) {
+        ClassLoader loader = contextClassLoader();
+        if (loader == null) {
+            loader = getClass().getClassLoader();
         }
         try {
-            return (DataContentHandler) ProviderLocator.loadClass(info.getCommandClass(), this.getClass(), cl).newInstance();
-        } catch (ClassNotFoundException e) {
-            return null;
-        } catch (IllegalAccessException e) {
-            return null;
-        } catch (InstantiationException e) {
+            final Class<?> clazz = ProviderLocator.loadClass(className, getClass(), loader);
+            final Object handler = clazz.getDeclaredConstructor().newInstance();
+            return handler instanceof DataContentHandler ? (DataContentHandler) handler : null;
+        } catch (final ReflectiveOperationException | LinkageError | RuntimeException e) {
             return null;
         }
     }
 
     /**
-     * Get all MIME types known to this command map.
+     * Returns all MIME types known to this command map.
      *
-     * @return A String array of the MIME type names.
+     * @return the MIME types, highest priority source first
      */
+    @Override
     public synchronized String[] getMimeTypes() {
-        ArrayList types = new ArrayList(mimeTypes.values());
-        return (String[])types.toArray(new String[types.size()]);
+        final Set<String> types = new LinkedHashSet<>();
+        for (final MailcapRegistry registry : registries()) {
+            final String[] known = registry.getMimeTypes();
+            if (known != null) {
+                for (final String type : known) {
+                    types.add(type);
+                }
+            }
+        }
+        return types.toArray(new String[0]);
     }
 
     /**
-     * Return the list of raw command strings parsed
-     * from the mailcap files for a given mimeType.
+     * Returns the unparsed mailcap entries for a MIME type, including
+     * non-Java commands.
      *
-     * @param mimeType The target mime type
-     *
-     * @return A String array of the raw command strings.  Returns
-     *         an empty array if the mimetype is not currently known.
+     * @param mimeType the MIME type
+     * @return the entries of all sources, highest priority first; empty if there are none
      */
     public synchronized String[] getNativeCommands(String mimeType) {
-        ArrayList commands = (ArrayList)nativeCommands.get(mimeType.toLowerCase());
-        if (commands == null) {
-            return new String[0];
+        final String type = normalize(mimeType);
+        final List<String> commands = new ArrayList<>();
+        for (final MailcapRegistry registry : registries()) {
+            final String[] entries = registry.getNativeCommands(type);
+            if (entries != null) {
+                for (final String entry : entries) {
+                    commands.add(entry);
+                }
+            }
         }
-        return (String[])commands.toArray(new String[commands.size()]);
+        return commands.toArray(new String[0]);
+    }
+
+    private static Map<String, List<String>> list(final MailcapRegistry registry, final String type, final boolean fallback) {
+        return fallback ? registry.getMailcapFallbackList(type) : registry.getMailcapList(type);
+    }
+
+    private static String first(final Map<String, List<String>> entries, final String verb) {
+        if (entries == null) {
+            return null;
+        }
+        final List<String> classNames = entries.get(verb);
+        return classNames == null || classNames.isEmpty() ? null : classNames.get(0);
+    }
+
+    // lower case, without parameters
+    private static String normalize(final String mimeType) {
+        if (mimeType == null) {
+            return null;
+        }
+        final int parameters = mimeType.indexOf(';');
+        final String type = parameters == -1 ? mimeType : mimeType.substring(0, parameters);
+        return type.trim().toLowerCase(Locale.ENGLISH);
+    }
+
+    private static String property(final String name) {
+        try {
+            return System.getProperty(name);
+        } catch (final SecurityException e) {
+            return null;
+        }
+    }
+
+    private static ClassLoader contextClassLoader() {
+        try {
+            return Thread.currentThread().getContextClassLoader();
+        } catch (final SecurityException e) {
+            return null;
+        }
     }
 }

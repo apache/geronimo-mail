@@ -74,12 +74,10 @@ public class MailcapCommandMapTest extends TestCase {
     }
 
     public void testParameterizedMimeType() {
-// TODO:  the RI is not getting a hit on this one.
-//        map.addMailcap("foo/bar ;; x-java-view=Bar");
-//        CommandInfo info = map.getCommand("foo/bar ; type=\"text/plain\"", "view");
-//        assertEquals(
-//        assertEquals("view", info.getCommandName());
-//        assertEquals("Bar", info.getCommandClass());
+        map.addMailcap("foo/bar ;; x-java-view=Bar");
+        CommandInfo info = map.getCommand("foo/bar ; type=\"text/plain\"", "view");
+        assertEquals("view", info.getCommandName());
+        assertEquals("Bar", info.getCommandClass());
     }
 
     public void testGetNativeCommands() {

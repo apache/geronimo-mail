@@ -25,17 +25,17 @@ import java.io.InputStream;
  * @version $Rev$ $Date$
  */
 public class ActivationDataFlavor {
-    private final Class representationClass;
+    private final Class<?> representationClass;
     private final String mimeType;
     private String humanPresentableName;
 
-    public ActivationDataFlavor(Class representationClass, String mimeType, String humanPresentableName) {
+    public ActivationDataFlavor(Class<?> representationClass, String mimeType, String humanPresentableName) {
         this.representationClass = representationClass;
         this.mimeType = mimeType;
         this.humanPresentableName = humanPresentableName;
     }
 
-    public ActivationDataFlavor(Class representationClass, String humanPresentableName) {
+    public ActivationDataFlavor(Class<?> representationClass, String humanPresentableName) {
         this.representationClass = representationClass;
         this.mimeType = "application/x-java-serialized-object";
         this.humanPresentableName = humanPresentableName;
@@ -51,7 +51,7 @@ public class ActivationDataFlavor {
         return mimeType;
     }
 
-    public Class getRepresentationClass() {
+    public Class<?> getRepresentationClass() {
         return representationClass;
     }
 
