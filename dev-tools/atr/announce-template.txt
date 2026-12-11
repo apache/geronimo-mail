@@ -1,0 +1,30 @@
+The Apache {{COMMITTEE}} team is pleased to announce the release of
+Apache {{PROJECT_NAME}} {{VERSION}}.
+
+Apache Geronimo Mail implements the Jakarta Mail 2.1 and Jakarta Activation
+2.1 specifications (Jakarta EE 10 and 11). It passes the Jakarta Mail 2.1 and
+Jakarta Activation 2.1 TCKs and runs on Java 11 and later.
+
+  {{HOMEPAGE}}
+
+The source release is available from the Apache download area:
+
+  {{DOWNLOAD_URL}}
+
+The artifacts are available from Maven Central:
+
+  org.apache.geronimo.mail:geronimo-mail_2.1_mail:{{VERSION}}
+  org.apache.geronimo.specs:geronimo-mail_2.1_spec:{{VERSION}}
+  org.apache.geronimo.specs:geronimo-activation_2.1_spec:{{VERSION}}
+
+Changes in this version:
+
+[Add the main changes of this release]
+
+For the complete list of changes see the JIRA release notes. Please let us
+know [1] if you encounter any problems.
+
+On behalf of the Apache {{COMMITTEE}} team,
+{{YOUR_FULL_NAME}} ({{YOUR_ASF_ID}})
+
+[1] {{BUG_DATABASE}}
