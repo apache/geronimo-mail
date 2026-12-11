@@ -54,8 +54,8 @@
     <dependencies>
         <dependency>
             <groupId>org.apache.geronimo.specs</groupId>
-            <artifactId>geronimo-activation_2.0_spec</artifactId>
-            <version>1.0.0</version>
+            <artifactId>geronimo-activation_2.1_spec</artifactId>
+            <version>${project.version}</version>
             <scope>provided</scope>
         </dependency>
         <dependency>

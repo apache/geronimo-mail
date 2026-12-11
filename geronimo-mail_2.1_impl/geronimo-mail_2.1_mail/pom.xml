@@ -47,7 +47,7 @@
         </dependency>
         <dependency>
             <groupId>org.apache.geronimo.specs</groupId>
-            <artifactId>geronimo-activation_2.0_spec</artifactId>
+            <artifactId>geronimo-activation_2.1_spec</artifactId>
             <scope>provided</scope>
         </dependency>
         <dependency>

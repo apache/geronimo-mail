@@ -218,9 +218,9 @@
                                         </artifactItem>
                                         <artifactItem>
                                             <groupId>org.apache.geronimo.specs</groupId>
-                                            <artifactId>geronimo-activation_2.0_spec</artifactId>
-                                            <version>1.0.0</version>
-                                            <destFileName>geronimo-activation_2.0_spec.jar</destFileName>
+                                            <artifactId>geronimo-activation_2.1_spec</artifactId>
+                                            <version>${project.version}</version>
+                                            <destFileName>geronimo-activation_2.1_spec.jar</destFileName>
                                         </artifactItem>
                                     </artifactItems>
                                     <outputDirectory>${project.build.directory}/jarpath</outputDirectory>
@@ -256,7 +256,7 @@
                                         <replaceregexp file="${tck.home}/lib/ts.jte" match="^TS_HOME=.*" replace="TS_HOME=${tck.home}" byline="true" />
                                         <replaceregexp file="${tck.home}/lib/ts.jte" match="^JAVA_HOME=.*" replace="JAVA_HOME=${java.home}" byline="true" />
                                         <replaceregexp file="${tck.home}/lib/ts.jte" match="^JARPATH=.*" replace="JARPATH=${project.build.directory}/jarpath" byline="true" />
-                                        <replaceregexp file="${tck.home}/lib/ts.jte" match="^API_JAR=.*" replace="API_JAR=${project.build.directory}/jarpath/geronimo-mail_2.1_mail.jar:${project.build.directory}/jarpath/geronimo-activation_2.0_spec.jar" byline="true" />
+                                        <replaceregexp file="${tck.home}/lib/ts.jte" match="^API_JAR=.*" replace="API_JAR=${project.build.directory}/jarpath/geronimo-mail_2.1_mail.jar:${project.build.directory}/jarpath/geronimo-activation_2.1_spec.jar" byline="true" />
                                         <replaceregexp file="${tck.home}/lib/ts.jte" match="^CI_JAR=.*" replace="CI_JAR=" byline="true" />
                                         <replaceregexp file="${tck.home}/lib/ts.jte" match="^JAVAMAIL_SERVER=$" replace="JAVAMAIL_SERVER=localhost -pn ${tck.imap.port}" byline="true" />
                                         <replaceregexp file="${tck.home}/lib/ts.jte" match="^JAVAMAIL_USERNAME=$" replace="JAVAMAIL_USERNAME=${tck.user}" byline="true" />
@@ -310,7 +310,7 @@
                                             <classpath>
                                                 <pathelement location="${tck.home}/tests/mailboxes" />
                                                 <pathelement location="${project.build.directory}/jarpath/geronimo-mail_2.1_mail.jar" />
-                                                <pathelement location="${project.build.directory}/jarpath/geronimo-activation_2.0_spec.jar" />
+                                                <pathelement location="${project.build.directory}/jarpath/geronimo-activation_2.1_spec.jar" />
                                             </classpath>
                                             <arg value="-s" />
                                             <arg value="test1" />
