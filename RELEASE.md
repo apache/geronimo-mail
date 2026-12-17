@@ -87,18 +87,25 @@ maven-release-plugin default used by all previous releases).
 - ATR checks signatures against the keys of the Geronimo committee, which it
   imports from the `KEYS` file in SVN. Check that your key is listed on the
   committee page in ATR; there is nothing to upload.
-- Create a personal access token (PAT) in ATR. The `atr-maven-plugin` uses it
-  to upload the source release.
-- The ATR project key of Geronimo Mail is `geronimo-mail`. The root
-  `pom.xml` sets it as `atr.project`.
 - Install the `atr` command line client
-  (https://github.com/apache/tooling-releases-client), used in 3.3.
+  (https://github.com/apache/tooling-releases-client). It uploads the source
+  release.
+- Create a personal access token (PAT) at https://releases.apache.org/tokens
+  and store it with your ASF ID in the client (the second command reads the
+  token from standard input; paste it and finish with Ctrl-D):
+
+  ```
+  atr set asf.uid YOUR_APACHE_ID
+  atr set tokens.pat --stdin
+  atr jwt refresh
+  ```
+
+- The ATR project key of Geronimo Mail is `geronimo-mail`.
 
 ### 2.3 Maven credentials
 
 Add the credentials to `~/.m2/settings.xml`: for Nexus your LDAP password, or
-better a [Nexus user token](https://repository.apache.org); for ATR your ASF
-ID and the PAT (server id `apache.atr`, the default of the `atr-maven-plugin`):
+better a [Nexus user token](https://repository.apache.org):
 
 ```xml
 <settings>
@@ -112,11 +119,6 @@ ID and the PAT (server id `apache.atr`, the default of the `atr-maven-plugin`):
       <id>apache.snapshots.https</id>
       <username>YOUR_APACHE_ID</username>
       <password>YOUR_PASSWORD_OR_TOKEN</password>
-    </server>
-    <server>
-      <id>apache.atr</id>
-      <username>YOUR_APACHE_ID</username>
-      <password>YOUR_ATR_PAT</password>
     </server>
   </servers>
 </settings>
@@ -190,31 +192,25 @@ mvn release:prepare -Papache-release
   the release time and pushes them to the release branch.
 
 ```
-mvn release:perform -Papache-release,push-to-atr
+mvn release:perform -Papache-release
 ```
-
-Activate the profile with `-P` as shown. `-Darguments` has no effect, because
-the Apache parent POM already configures `arguments` for the release plugin.
 
 This checks out the tag under `target/checkout`, builds and signs all
-artifacts and
+artifacts and uploads the Maven artifacts to a new staging repository at
+https://repository.apache.org/#stagingRepositories.
 
-- uploads the Maven artifacts to a new staging repository at
-  https://repository.apache.org/#stagingRepositories, and
-- with the `push-to-atr` profile of the Apache parent POM, uploads
-  `geronimo-mail_2.1_parent-x.y.z-source-release.zip` with its `.asc` and
-  `.sha512` to the release in ATR (it first checks that the release is in the
-  compose phase).
-
-If the ATR upload fails, upload the three files from `target/checkout/target/`
-in the ATR web interface instead.
-
-Then record the commit the source archive was built from. ATR needs it to
-compare the archive with the repository, and version 1.0.0-beta-1 of the
-`atr-maven-plugin` does not send it:
+Then upload the source release with its signature and checksum to ATR. The
+source commit lets ATR compare the archive with the repository:
 
 ```
-atr release commit geronimo-mail x.y.z $(git rev-list -n 1 geronimo-mail_2.1_parent-x.y.z)
+VERSION=x.y.z
+ZIP=geronimo-mail_2.1_parent-$VERSION-source-release.zip
+COMMIT=$(git rev-list -n 1 geronimo-mail_2.1_parent-$VERSION)
+for f in $ZIP $ZIP.asc $ZIP.sha512; do
+  atr upload geronimo-mail $VERSION $f target/checkout/target/$f --source-commit $COMMIT
+done
+atr check wait geronimo-mail $VERSION
+atr check status geronimo-mail $VERSION
 ```
 
 Log into repository.apache.org, find the `orgapachegeronimo-NNNN` staging
