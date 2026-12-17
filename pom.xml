@@ -79,6 +79,8 @@
     <properties>
         <!-- Reproducible builds; maven-release-plugin sets it to the release time -->
         <project.build.outputTimestamp>2026-12-11T19:15:22Z</project.build.outputTimestamp>
+        <!-- Key of this project in Apache Trusted Releases, used by the push-to-atr profile -->
+        <atr.project>geronimo-javamail</atr.project>
     </properties>
 
     <build>

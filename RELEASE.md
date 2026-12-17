@@ -84,13 +84,15 @@ maven-release-plugin default used by all previous releases).
 ### 2.2 ATR
 
 - Sign in at https://releases.apache.org with your ASF account.
-- Add your public OpenPGP key to ATR (the same key as in `KEYS`) and link it
-  to the Geronimo committee. ATR checks the signatures of the release
-  candidate against the keys it knows.
+- ATR checks signatures against the keys of the Geronimo committee, which it
+  imports from the `KEYS` file in SVN. Check that your key is listed on the
+  committee page in ATR; there is nothing to upload.
 - Create a personal access token (PAT) in ATR. The `atr-maven-plugin` uses it
   to upload the source release.
-- Look up the ATR project key of Geronimo Mail on the project page in ATR; the
-  commands below call it `<atr-project>`.
+- The ATR project key of Geronimo Mail is `geronimo-javamail`. The root
+  `pom.xml` sets it as `atr.project`.
+- Install the `atr` command line client
+  (https://github.com/apache/tooling-releases-client), used in 3.3.
 
 ### 2.3 Maven credentials
 
@@ -120,21 +122,30 @@ ID and the PAT (server id `apache.atr`, the default of the `atr-maven-plugin`):
 </settings>
 ```
 
-### 2.4 ATR project policy (once per project)
+### 2.4 ATR project settings (once per project)
 
-A PMC member sets these on the Geronimo Mail project page in ATR, from the
-files in `dev-tools/atr/`:
+A PMC member sets these on the page of the project `geronimo-javamail` in ATR:
 
-| ATR setting                  | Value                                          |
-|------------------------------|------------------------------------------------|
-| Source excludes (lightweight)| `dev-tools/atr/source-excludes-lightweight`    |
-| Start vote template          | `dev-tools/atr/start-vote-template.txt`        |
-| Announce release template    | `dev-tools/atr/announce-template.txt`          |
-| Minimum voting period        | 72 hours                                       |
+| Section  | ATR setting                 | Value                                                  |
+|----------|-----------------------------|--------------------------------------------------------|
+| Metadata | Project name                | `Geronimo Mail` (ATR adds "Apache")                    |
+| Metadata | Project description         | required                                               |
+| Metadata | Homepage                    | `https://geronimo.apache.org/`                         |
+| Metadata | Download page               | required, a reachable page on an apache.org host       |
+| Metadata | Bug database                | `https://issues.apache.org/jira/browse/GERONIMO`       |
+| Metadata | Repositories                | `https://github.com/apache/geronimo-mail`              |
+| Compose  | Lightweight source excludes | content of `dev-tools/atr/source-excludes-lightweight` |
+| Vote     | Default vote recipient      | `dev@geronimo.apache.org`                              |
+| Vote     | Minimum voting period       | 72                                                     |
+| Vote     | Start vote template         | content of `dev-tools/atr/start-vote-template.txt`     |
+| Finish   | Default publish location    | `javamail/{{VERSION}}`                                 |
+| Finish   | Announce release template   | content of `dev-tools/atr/announce-template.txt`       |
+| Finish   | Default announce recipient  | `announce@apache.org`                                  |
 
-Keep them in sync with the repository when the files change. ATR's RAT check
-reads its exclusions from `.rat-excludes` in the source archive; nothing needs
-to be configured for it.
+Set the publish location before the first release: files cannot be moved once
+ATR has published them. Keep the templates in sync with the repository when the
+files change. ATR's RAT check reads its exclusions from `.rat-excludes` in the
+source archive; nothing needs to be configured for it.
 
 ## 3. Release steps
 
@@ -159,15 +170,16 @@ with your PGP key. Fix any problem before continuing.
 
 In ATR, start a new release of Geronimo Mail with version `x.y.z`. It is then
 in the *compose* phase, where files can be uploaded and are checked.
-(Alternatively pass `-Datr.createVersion=true` to the build in 3.3, which lets
-the plugin create the version.)
+Check that the publish location is `javamail/x.y.z`.
 
 ### 3.3 Prepare and perform the release
 
-`main` is a protected branch that allows normal pushes, so the release is
-prepared directly on it:
+The release is prepared on a separate branch `rel/x.y.z`, so that a failed vote
+leaves no release commits on `main`:
 
 ```
+git switch -c rel/x.y.z main
+git push -u origin rel/x.y.z
 mvn release:prepare -Papache-release
 ```
 
@@ -175,11 +187,14 @@ mvn release:prepare -Papache-release
   (or the next minor if agreed).
 - This creates the two `[maven-release-plugin]` commits and the tag
   `geronimo-mail_2.1_parent-x.y.z`, sets `project.build.outputTimestamp` to
-  the release time and pushes them.
+  the release time and pushes them to the release branch.
 
 ```
-mvn release:perform -Papache-release -Darguments="-Ppush-to-atr -Datr.project=<atr-project>"
+mvn release:perform -Papache-release,push-to-atr
 ```
+
+Activate the profile with `-P` as shown. `-Darguments` has no effect, because
+the Apache parent POM already configures `arguments` for the release plugin.
 
 This checks out the tag under `target/checkout`, builds and signs all
 artifacts and
@@ -193,6 +208,14 @@ artifacts and
 
 If the ATR upload fails, upload the three files from `target/checkout/target/`
 in the ATR web interface instead.
+
+Then record the commit the source archive was built from. ATR needs it to
+compare the archive with the repository, and version 1.0.0-beta-1 of the
+`atr-maven-plugin` does not send it:
+
+```
+atr release commit geronimo-javamail x.y.z $(git rev-list -n 1 geronimo-mail_2.1_parent-x.y.z)
+```
 
 Log into repository.apache.org, find the `orgapachegeronimo-NNNN` staging
 repository, inspect its content and **Close** it (do not Release yet). Note
@@ -246,19 +269,21 @@ a few hours.
 Finish the release in ATR. ATR moves the source archive with its `.asc` and
 `.sha512` to the Apache distribution area
 (https://dist.apache.org/repos/dist/release/geronimo/). Check that it lands
-next to the previous releases in `javamail/`.
+in `javamail/x.y.z/`.
 
 Per ASF policy, remove superseded old releases from
 `dist/release/geronimo/javamail/` afterwards (they remain available from
 archive.apache.org):
 
 ```
-svn rm https://dist.apache.org/repos/dist/release/geronimo/javamail/geronimo-mail_2.1_parent-OLD-source-release.zip* \
+svn rm https://dist.apache.org/repos/dist/release/geronimo/javamail/OLD \
        -m "Remove superseded Apache Geronimo Mail OLD"
 ```
 
 ### 4.3 Announce and bookkeeping
 
+- Merge the release branch into `main` with a normal merge (no squash, so that
+  the tagged commit becomes part of `main`), push it and delete the branch.
 - Send the announcement from ATR. It fills the announce template of the
   project (see 2.4); replace the summary of changes before sending.
   announce@apache.org only accepts plain-text mails from apache.org
@@ -273,12 +298,12 @@ svn rm https://dist.apache.org/repos/dist/release/geronimo/javamail/geronimo-mai
 - Cancel the vote in ATR, which replies to the vote thread with
   `[CANCEL][VOTE] ...`, and discard the release candidate there.
 - **Drop** the staging repository at https://repository.apache.org.
-- Clean up git: `main` cannot be force-pushed, so revert the two
-  `[maven-release-plugin]` commits with `git revert` and delete the release
-  tag (`git push --delete origin geronimo-mail_2.1_parent-x.y.z`); if tag
-  deletion is rejected by infra policy, leave the tag and use the next patch
-  version for the new candidate.
-- Fix the issues, then restart at step 3.
+- Clean up git: delete the release branch and the release tag
+  (`git push --delete origin rel/x.y.z` and
+  `git push --delete origin geronimo-mail_2.1_parent-x.y.z`); if tag deletion
+  is rejected by infra policy, leave the tag and use the next patch version for
+  the new candidate.
+- Fix the issues on `main`, then restart at step 3.
 
 ## 6. How the build supports ATR
 
