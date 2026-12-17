@@ -89,7 +89,7 @@ maven-release-plugin default used by all previous releases).
   committee page in ATR; there is nothing to upload.
 - Create a personal access token (PAT) in ATR. The `atr-maven-plugin` uses it
   to upload the source release.
-- The ATR project key of Geronimo Mail is `geronimo-javamail`. The root
+- The ATR project key of Geronimo Mail is `geronimo-mail`. The root
   `pom.xml` sets it as `atr.project`.
 - Install the `atr` command line client
   (https://github.com/apache/tooling-releases-client), used in 3.3.
@@ -124,7 +124,7 @@ ID and the PAT (server id `apache.atr`, the default of the `atr-maven-plugin`):
 
 ### 2.4 ATR project settings (once per project)
 
-A PMC member sets these on the page of the project `geronimo-javamail` in ATR:
+A PMC member sets these on the page of the project `geronimo-mail` in ATR:
 
 | Section  | ATR setting                 | Value                                                  |
 |----------|-----------------------------|--------------------------------------------------------|
@@ -214,7 +214,7 @@ compare the archive with the repository, and version 1.0.0-beta-1 of the
 `atr-maven-plugin` does not send it:
 
 ```
-atr release commit geronimo-javamail x.y.z $(git rev-list -n 1 geronimo-mail_2.1_parent-x.y.z)
+atr release commit geronimo-mail x.y.z $(git rev-list -n 1 geronimo-mail_2.1_parent-x.y.z)
 ```
 
 Log into repository.apache.org, find the `orgapachegeronimo-NNNN` staging
